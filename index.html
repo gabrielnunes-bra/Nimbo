@@ -66,6 +66,7 @@ footer{font-size:13px;color:var(--mute);text-shadow:0 1px 6px rgba(0,0,0,.35)}fo
 .av .tt{display:flex;gap:10px;align-items:center;font-weight:600}.av .tag{flex:none;font-size:12px;font-weight:700;color:#14213d;border-radius:10px;padding:2px 8px}
 .av .when{font-size:13px;color:var(--mute);margin:4px 0}.av p{margin:6px 0 0;font-size:14px}.av details{margin-top:6px;font-size:14px}.av summary{cursor:pointer;color:#fff;font-weight:500;min-height:32px;display:flex;align-items:center}.av ul{margin:4px 0 0;padding-left:18px;color:var(--mute)}
 .news a{display:block;color:#fff;text-decoration:none;padding:12px 0;border-top:1px solid var(--line)}.news a:first-child{border-top:0;padding-top:0}.news a:hover .nt{text-decoration:underline}
+.rf{flex:none;width:40px;height:40px;border-radius:50%;border:0;background:rgba(255,255,255,.16);color:#fff;display:grid;place-items:center;cursor:pointer}.rf:hover{background:rgba(255,255,255,.26)}.rf svg{width:20px;height:20px}.rf.spin svg{animation:rot .9s linear infinite}@keyframes rot{to{transform:rotate(360deg)}}@media(prefers-reduced-motion:reduce){.rf.spin svg{animation-duration:3s}}
 .news .nt{font-weight:500;line-height:1.35}.news .wx{display:inline-block;font-size:11px;font-weight:700;color:#14213d;background:#9fd8ff;border-radius:8px;padding:1px 7px;margin-right:6px;vertical-align:2px}.news .ns{font-size:13px;color:var(--mute);margin-top:3px}
 @media(prefers-reduced-motion:no-preference){.pulse{animation:pl 1.4s ease-out infinite}@keyframes pl{to{opacity:.3}}}
 </style>
@@ -107,7 +108,7 @@ footer{font-size:13px;color:var(--mute);text-shadow:0 1px 6px rgba(0,0,0,.35)}fo
         <div id="bands" style="margin-top:12px"></div>
       </section>
       <section class="card" id="avisos"><h2><span>Avisos oficiais · INMET</span><span class="small" id="avUp"></span></h2><div id="avList"><div class="empty">—</div></div></section>
-      <section class="card"><h2><span>Notícias</span><span class="small" id="newsP"></span></h2><div class="seg" id="segN" role="tablist"><button type="button" data-v="reg" role="tab">Regionais</button><button type="button" data-v="nac" role="tab">Nacionais</button></div><div class="news" id="news"><div class="empty">—</div></div>
+      <section class="card"><h2><span>Notícias</span><span style="display:flex;align-items:center;gap:8px"><span class="small" id="newsP"></span><button type="button" class="rf" id="newsR" aria-label="Atualizar notícias" title="Atualizar notícias"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.34-5.66" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><path d="M20.5 3.5v5h-5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button></span></h2><div class="seg" id="segN" role="tablist"><button type="button" data-v="reg" role="tab">Regionais</button><button type="button" data-v="nac" role="tab">Nacionais</button></div><div class="news" id="news"><div class="empty">—</div></div>
         <div class="small" style="margin-top:10px">Manchetes reunidas pelo Google Notícias. As de tempo e clima ficam marcadas. Confira sempre a fonte de cada matéria.</div></section>
     </div>
     <div>
@@ -339,9 +340,10 @@ function listNews(it){const box=$('news');
   box.innerHTML=it.map(i=>{const t=String(i.title),k=t.lastIndexOf(' - '),title=k>0?t.slice(0,k):t,src=k>0?t.slice(k+3):'';
     const href=/^https:\/\//.test(i.link)?i.link:'#';return `<a href="${esc(href)}" target="_blank" rel="noopener"><div class="nt">${WX.test(title)?'<span class="wx">Tempo</span>':''}${esc(title)}</div><div class="ns">${esc(src)}${i._d?' · há '+ago(i._d):''}</div></a>`}).join('')}
 const dated=it=>it.map(i=>({...i,_d:Date.parse(String(i.pubDate).replace(' ','T')+'Z')||0})).sort((a,b)=>b._d-a._d);
-async function loadNews(fresh=true){if(!city)return;const box=$('news'),tab=NTAB,key=tab+'|'+city.name;
+$('newsR').onclick=()=>loadNews(true,true);
+async function loadNews(fresh=true,manual=false){if(!city)return;const box=$('news'),tab=NTAB,key=tab+'|'+city.name;
   if(!fresh&&ncache[key]){$('newsP').textContent=ncache[key].p;ncache[key].it.length?listNews(ncache[key].it):box.innerHTML=ncache[key].empty;return}
-  box.innerHTML='<div class="empty">Buscando notícias…</div>';
+  $('newsR').classList.add('spin');$('newsR').disabled=true;if(!manual||!box.querySelector('a'))box.innerHTML='<div class="empty">Buscando notícias…</div>';
   try{let it,per,empty;
     if(tab==='nac'){it=dated(await news('')).slice(0,8);per='Brasil · destaques';empty='<div class="empty">Sem notícias nacionais agora.</div>'}
     else{it=await news(`"${city.name}"`,'3d');per=city.name+' · últimos 3 dias';
@@ -352,7 +354,8 @@ async function loadNews(fresh=true){if(!city)return;const box=$('news'),tab=NTAB
       if(it.length<3&&city.st){const more=clean(await news(`"${city.st}"`,'2d'));const s=new Set(it.map(i=>i.title));it=it.concat(more.filter(i=>!s.has(i.title)));per=city.name+' e '+city.st}
       it=dated(it).slice(0,8);empty=`<div class="empty">Sem notícias recentes de ${esc(city.name)}.</div>`}
     ncache[key]={it,p:per,empty};if(NTAB!==tab)return;$('newsP').textContent=per;it.length?listNews(it):box.innerHTML=empty}
-  catch(e){if(NTAB===tab)box.innerHTML='<div class="empty">Não foi possível carregar as notícias agora.</div>'}}
+  catch(e){if(NTAB===tab)box.innerHTML='<div class="empty">Não foi possível carregar as notícias agora.</div>'}
+  finally{$('newsR').classList.remove('spin');$('newsR').disabled=false;if(manual)$('newsP').textContent=(ncache[key]?.p||'')+' · atualizado '+new Date().toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})}}
 
 /* ---------- raios (NOAA GOES-19 GLM) ---------- */
 const RANGES=[5,10,20,50,100,200],WINS=[15,30,60],EDGES=[0,5,10,20,50,100,200];
