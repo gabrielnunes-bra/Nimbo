@@ -231,8 +231,13 @@ const sky=$('sky'),fx=$('fx'),ctx=fx.getContext('2d');
 const gl=sky.getContext('webgl',{antialias:false,premultipliedAlpha:false});
 const S={top:[.18,.42,.78],bot:[.62,.79,.94],cover:.25,dark:0,fog:0,night:0,sunVis:1,rain:0,storm:0};
 let T0={...S};
-const FS=`precision highp float;uniform vec2 R;uniform float T,off;uniform vec3 top,bot,top2,bot2;uniform float cover,dark,fog,night,flash,sunVis,cover2,dark2,fog2,night2,sun2;
-float h(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
+const FS=`#ifdef GL_FRAGMENT_PRECISION_HIGH
+precision highp float;
+#else
+precision mediump float;
+#endif
+uniform vec2 R;uniform float T,off;uniform vec3 top,bot,top2,bot2;uniform float cover,dark,fog,night,flash,sunVis,cover2,dark2,fog2,night2,sun2;
+float h(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
 float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y);}
 float fb(vec2 p){float v=0.,a=.5;mat2 m=mat2(1.6,1.2,-1.2,1.6);for(int i=0;i<6;i++){v+=a*n(p);p=m*p;a*=.5;}return v;}
 vec3 skyc(vec2 fc,vec3 top,vec3 bot,float cover,float dark,float fog,float night,float sunVis,float fl,float seed){
@@ -266,7 +271,7 @@ if(gl){const sh=(t,s)=>{const o=gl.createShader(t);gl.shaderSource(o,s);gl.compi
   if(!gl.getProgramParameter(prog,gl.LINK_STATUS))prog=null;else{gl.useProgram(prog);const b=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,3,-1,-1,3]),gl.STATIC_DRAW);gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,2,gl.FLOAT,false,0,0);
     for(const k of['R','T','off','top','bot','cover','dark','fog','night','flash','sunVis','top2','bot2','cover2','dark2','fog2','night2','sun2'])U[k]=gl.getUniformLocation(prog,k);}}
 if(!prog)sky.style.background='linear-gradient(#2e6bc6,#9ec9ef)';
-function size(){const w=innerWidth,h=innerHeight,q=.5;sky.width=Math.max(2,w*q|0);sky.height=Math.max(2,h*q|0);fx.width=w;fx.height=h;if(gl)gl.viewport(0,0,sky.width,sky.height)}
+function size(){const w=innerWidth,h=innerHeight,dpr=Math.min(window.devicePixelRatio||1,3);let q=dpr>1.3?Math.min(1,dpr*.5):.5;while(q>.5&&w*h*q*q>700000)q-=.1;sky.width=Math.max(2,w*q|0);sky.height=Math.max(2,h*q|0);fx.width=w;fx.height=h;if(gl)gl.viewport(0,0,sky.width,sky.height)}
 addEventListener('resize',size);size();
 const drops=[],dropsB=[];let skyOff=0,SB=null,flash=0,nextFlash=0,bolt=null,last=0;
 function makeBolt(){const pts=[[fx.width*(.15+Math.random()*.7),0]];let [x,y]=pts[0];const end=fx.height*(.45+Math.random()*.3);const br=[];
@@ -277,7 +282,7 @@ function frame(t){
   for(const k in S){if(Array.isArray(S[k]))S[k]=S[k].map((v,i)=>v+(T0[k][i]-v)*.04);else S[k]+=(T0[k]-S[k])*.04}
   if(S.storm>.5&&!RM&&t>nextFlash){flash=1;bolt=Math.random()<.55?makeBolt():null;nextFlash=t+3500+Math.random()*8000}
   flash*=.86;if(flash<.01)flash=0;
-  if(prog){gl.uniform2f(U.R,sky.width,sky.height);gl.uniform1f(U.T,RM?40:t/1000);gl.uniform3fv(U.top,S.top);gl.uniform3fv(U.bot,S.bot);
+  if(prog){gl.uniform2f(U.R,sky.width,sky.height);gl.uniform1f(U.T,RM?40:(t/1000)%3600);gl.uniform3fv(U.top,S.top);gl.uniform3fv(U.bot,S.bot);
     gl.uniform1f(U.cover,S.cover);gl.uniform1f(U.dark,S.dark);gl.uniform1f(U.fog,S.fog);gl.uniform1f(U.night,S.night);gl.uniform1f(U.sunVis,S.sunVis);
     const B=SB||S,k=sky.width/innerWidth;gl.uniform1f(U.off,skyOff*k);gl.uniform3fv(U.top2,B.top);gl.uniform3fv(U.bot2,B.bot);gl.uniform1f(U.cover2,B.cover);gl.uniform1f(U.dark2,B.dark);gl.uniform1f(U.fog2,B.fog);gl.uniform1f(U.night2,B.night);gl.uniform1f(U.sun2,B.sunVis);
     gl.uniform1f(U.flash,flash*.55);gl.drawArrays(gl.TRIANGLES,0,3)}
