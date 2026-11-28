@@ -1,6 +1,6 @@
-// Tempo e Raios: guarda o site para abrir rápido e mostrar a última versão sem internet.
+// Nimbo: guarda o site para abrir rápido e mostrar a última versão sem internet.
 // Dados (tempo, raios, avisos, notícias) sempre vêm da internet e não são guardados aqui.
-const C='tempo-raios-v1';
+const C='nimbo-v2';
 const SHELL=['./','index.html','manifest.webmanifest','icon-192.png','icon-512.png'];
 self.addEventListener('install',e=>{e.waitUntil(caches.open(C).then(c=>c.addAll(SHELL)).then(()=>self.skipWaiting()))});
 self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k!==C).map(k=>caches.delete(k)))).then(()=>self.clients.claim()))});
