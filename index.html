@@ -83,6 +83,7 @@ footer{font-size:13px;color:var(--mute);text-shadow:0 1px 6px rgba(0,0,0,.35)}fo
 .cityrow{display:flex;align-items:center;gap:8px}.star{flex:none;width:40px;height:40px;border-radius:50%;border:0;background:transparent;color:#fff;cursor:pointer;display:grid;place-items:center}.star svg{width:24px;height:24px}.star[aria-pressed=true]{color:#ffd84d}
 .navghost{position:fixed;left:0;right:0;z-index:0;pointer-events:none;will-change:transform}.navghost .wrap{padding-top:0;padding-bottom:0}.wrap.sliding{will-change:transform}
 .dots{display:flex;align-items:center;gap:6px;margin-top:8px;min-height:6px}.dots .dica{font-size:12px;color:var(--mute);margin-left:6px}.dots i{width:6px;height:6px;border-radius:50%;background:rgba(255,255,255,.4)}.dots i.on{background:#fff}
+.wxnote{margin-top:10px;font-size:13px;color:#ffe9a8;max-width:520px;text-shadow:none}
 .chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}@media(max-width:430px){.chips{gap:6px}.chips .hl{font-size:13px;padding:5px 10px}}.chips .hl{margin-top:0}
 .instbox{display:flex;align-items:center;gap:10px;flex-wrap:wrap;border-radius:22px;padding:12px 14px 12px 18px;margin-bottom:12px;background:rgba(255,255,255,.16);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px)}.instbox span{flex:1 1 220px;font-size:15px}
 .instbox .x{background:transparent;color:#fff;font-size:22px;width:40px;padding:0}
@@ -135,6 +136,7 @@ footer{font-size:13px;color:var(--mute);text-shadow:0 1px 6px rgba(0,0,0,.35)}fo
     <div class="temp" id="temp">--°</div>
     <div class="cond" id="cond">&nbsp;</div>
     <div class="chips"><div class="hl" id="hl" hidden></div><div class="hl aqi" id="aqi" hidden></div></div>
+    <div class="wxnote" id="wxNote" hidden></div>
   </section>
   <div class="instbox" id="instBox" hidden><span id="instTx">Instale o Nimbo na tela inicial para abrir como um app.</span><button type="button" class="mini" id="inst">Instalar</button><button type="button" class="mini x" id="instX" aria-label="Fechar">×</button></div>
 
@@ -349,7 +351,7 @@ function pick(c){
   try{localStorage.setItem('cidade',JSON.stringify(city))}catch{}
   $('sug').hidden=true;$('q').value='';showSug([]);$('q').blur();
   $('city').innerHTML=esc(city.name)+((city.cc==='BR'||!city.cc)&&UF[city.st]?`<span class="ufc">${UF[city.st]}</span>`:'');$('reg').textContent=(city.gps?'Sua localização · ':'')+city.admin;nearLv=0;
-  zoomOff=false;lastAlarm=Date.now()-11*6e4;radar=null;loadRadarNow();strikes=[];wx=null;avisoAtivo=null;lightOkAt=0;mapFit=true;renderFavs();setTimeout(prefetch,1500);renderRdo();updateWork();loadAir();loadAvisos();loadNews();loadWeather();loadLightning();clearTimeout(timer);const loop=()=>{timer=setTimeout(()=>{loadLightning();loadWeatherQuiet();loop()},nearLv>=2?60000:120000)};loop();
+  zoomOff=false;lastAlarm=Date.now()-11*6e4;wxFail=0;clearTimeout(wxRetry);$('wxNote').hidden=true;radar=null;loadRadarNow();strikes=[];wx=null;avisoAtivo=null;lightOkAt=0;mapFit=true;renderFavs();setTimeout(prefetch,1500);renderRdo();updateWork();loadAir();loadAvisos();loadNews();loadWeather();loadLightning();clearTimeout(timer);const loop=()=>{timer=setTimeout(()=>{loadLightning();loadWeatherQuiet();loop()},nearLv>=2?60000:120000)};loop();
 }
 
 /* ---------- medidores ---------- */
@@ -395,13 +397,21 @@ function renderCond(){const w=weatherNow;if(!w)return;let txt,tip='',sceneWc=w.w
   setScene(sceneWc,w.day,w.cloud,nearLv)}
 
 /* ---------- previsão ---------- */
-let wTick=0;function loadWeatherQuiet(){updateWork();loadRadarNow();if(++wTick%5===0){loadWeather();loadAvisos();loadAir();if(map)loadRain()}if(wTick%15===0)loadNews()}
+let wTick=0,wxFail=0,wxRetry=0;function loadWeatherQuiet(){updateWork();loadRadarNow();if(++wTick%5===0){loadWeather();loadAvisos();loadAir();if(map)loadRain()}if(wTick%15===0)loadNews()}
 async function loadWeather(){
   const u=`https://api.open-meteo.com/v1/forecast?latitude=${city.lat}&longitude=${city.lon}&timezone=auto&forecast_days=7`+
    `&current=temperature_2m,relative_humidity_2m,apparent_temperature,precipitation,weather_code,pressure_msl,wind_speed_10m,wind_direction_10m,wind_gusts_10m,cloud_cover,is_day`+
    `&hourly=temperature_2m,precipitation_probability,precipitation,wind_gusts_10m,weather_code,cape,is_day`+
    `&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_sum,precipitation_probability_max,wind_gusts_10m_max,uv_index_max,sunrise,sunset`;
-  let w;try{w=await fetch(u).then(r=>r.json())}catch{$('cond').textContent='Falha ao buscar a previsão.';return}
+  const c0=city,ck='wx:'+(+c0.lat).toFixed(2)+','+(+c0.lon).toFixed(2);let w,stale=0;
+  try{const r=await fetch(u);w=await r.json();if(!r.ok||w.error||!w.current||!w.hourly)throw new Error(w&&w.reason||'HTTP '+r.status);
+    wxFail=0;clearTimeout(wxRetry);try{const keys=JSON.parse(localStorage.getItem('wxkeys')||'[]').filter(k=>k!==ck);keys.unshift(ck);while(keys.length>6)localStorage.removeItem(keys.pop());localStorage.setItem('wxkeys',JSON.stringify(keys));localStorage.setItem(ck,JSON.stringify({at:Date.now(),w}))}catch{}}
+  catch(e){if(c0!==city)return;let cached=null;try{cached=JSON.parse(localStorage.getItem(ck)||'null')}catch{}
+    clearTimeout(wxRetry);wxRetry=setTimeout(()=>{if(c0===city)loadWeather()},[30,60,120][wxFail]*1000||300000);wxFail++;
+    if(cached&&Date.now()-cached.at<48*36e5){w=cached.w;stale=cached.at}
+    else{$('temp').textContent='--°';$('cond').innerHTML='Previsão indisponível no momento';$('wxNote').hidden=false;$('wxNote').textContent='O serviço de previsão (Open-Meteo) não respondeu. Tentando de novo automaticamente.';return}}
+  if(c0!==city)return;
+  $('wxNote').hidden=!stale;if(stale){const d0=new Date(stale);$('wxNote').textContent=`Mostrando a previsão salva de ${d0.toLocaleDateString('sv-SE',{timeZone:TZ})===today()?'hoje':d0.toLocaleDateString('pt-BR',{day:'2-digit',month:'2-digit',timeZone:TZ})} às ${hm(stale)}: o serviço de previsão está fora do ar. Tentando de novo automaticamente.`}
   const c=w.current,d=w.daily;
   weatherNow={wc:c.weather_code,day:!!c.is_day,cloud:c.cloud_cover,max:d.temperature_2m_max[0],min:d.temperature_2m_min[0]};renderCond();
   $('temp').textContent=Math.round(c.temperature_2m)+'°';
